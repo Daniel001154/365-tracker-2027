@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>365 Day Tracker</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<meta name="theme-color" content="#10131a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="365 Tracker">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<style>
+:root{color-scheme:dark;--bg:#10131a;--panel:#1a202b;--muted:#9ba7b8;--accent:#70d6a0;--line:#303a49}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(145deg,#10131a,#182333);color:#f3f6fa;font:16px system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh;padding:24px}
+main{max-width:760px;margin:auto}.card{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:22px;margin:14px 0;box-shadow:0 12px 35px #0003}
+h1{font-size:clamp(28px,6vw,42px);margin:0 0 6px}h2{font-size:20px;margin:0 0 14px}.muted{color:var(--muted)}.big{font-size:38px;font-weight:800;letter-spacing:-1px}
+.row{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+button,input{font:inherit;border-radius:12px;border:1px solid var(--line);padding:11px 14px;background:#111722;color:#f3f6fa}
+button{cursor:pointer;font-weight:650}button.primary{background:var(--accent);color:#102018;border:0}button:disabled{opacity:.45;cursor:not-allowed}
+input[type=number]{width:100px}.progress{height:10px;background:#303a49;border-radius:20px;overflow:hidden;margin:12px 0}.bar{height:100%;width:0;background:var(--accent);transition:width .2s}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:7px}.day{padding:9px 2px;text-align:center;border-radius:9px;background:#111722;border:1px solid var(--line);font-size:13px;min-height:44px}.day.done{background:#1d503b;border-color:#347e5b}.day.rest{background:#3d354e;border-color:#67558a}.day.today{outline:2px solid var(--accent)}
+label{display:flex;gap:8px;align-items:center}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.stat{background:#111722;border-radius:14px;padding:14px}.stat strong{display:block;font-size:25px}
+small{color:var(--muted)}.note{line-height:1.5;color:var(--muted);font-size:14px}
+@media(max-width:520px){body{padding:14px}.card{padding:17px}.stats{grid-template-columns:1fr 1fr}.day{font-size:11px}}
+</style>
+</head>
+<body>
+<main>
+  <div class="row"><div><h1>365 Day Tracker</h1><div class="muted">Un giorno alla volta</div></div><div class="muted" id="todayLabel"></div></div>
+  <section class="card">
+    <div class="row"><div><div class="muted">Giorno del percorso</div><div class="big" id="dayNumber">1 / 365</div></div><div><div class="muted">Obiettivo di oggi</div><div class="big"><span id="target">1</span> <span style="font-size:18px">flessioni</span></div></div></div>
+    <div class="progress"><div class="bar" id="bar"></div></div>
+    <div class="row"><small id="progressText">0 giorni completati su 365</small><small id="percent">0%</small></div>
+    <div class="actions">
+      <button class="primary" id="doneBtn">Segna completato</button>
+      <button id="restBtn">Segna riposo</button>
+      <button id="undoBtn">Annulla stato</button>
+    </div>
+    <p class="note">Il numero mostrato è un promemoria modificabile, non un obbligo. Se serve, riduci l'obiettivo o prenditi un giorno di recupero. Non allenarti attraverso dolore o malessere.</p>
+  </section>
+  <section class="card">
+    <h2>Imposta il tuo obiettivo</h2>
+    <div class="row"><label for="targetInput">Flessioni previste oggi</label><input id="targetInput" type="number" min="0" max="500" value="1"></div>
+    <div class="actions"><button id="saveTarget" class="primary">Salva obiettivo</button><button id="nextTarget">Proponi +1 per domani</button></div>
+    <small>Puoi cambiare il numero in qualsiasi momento. La progressione non viene aumentata automaticamente.</small>
+  </section>
+  <section class="card">
+    <div class="row"><h2>Calendario</h2><div class="row"><button id="prevMonth" aria-label="Mese precedente">‹</button><strong id="monthTitle"></strong><button id="nextMonth" aria-label="Mese successivo">›</button></div></div>
+    <div class="grid" id="calendar"></div>
+    <p class="note">Verde = completato · Viola = riposo · Tocca un giorno per vedere il suo stato.</p>
+  </section>
+  <section class="card">
+    <h2>Le tue statistiche</h2>
+    <div class="stats">
+      <div class="stat"><strong id="completedCount">0</strong><small>Completati</small></div>
+      <div class="stat"><strong id="restCount">0</strong><small>Giorni di riposo</small></div>
+      <div class="stat"><strong id="streakCount">0</strong><small>Completati di fila</small></div>
+    </div>
+    <p class="note" id="statusMessage" aria-live="polite"></p>
+  </section>
+  <p class="note">I dati restano salvati in questo browser su questo dispositivo. Se cancelli i dati del browser o cambi dispositivo, potresti perderli.</p>
+</main>
+<script>
+const KEY='tracker365_v1';
+const startKey='tracker365_start';
+const today=new Date(); today.setHours(0,0,0,0);
+const iso=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
+const start='2027-01-01';
+let data={};try{data=JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){data={}}
+let view=new Date(2027,0,1);
+const startDate=()=>{const [y,m,d]=start.split('-').map(Number);return new Date(y,m-1,d)};
+const dayIndex=date=>Math.floor((date-startDate())/86400000)+1;
+const keyFor=date=>iso(date);
+const save=()=>localStorage.setItem(KEY,JSON.stringify(data));
+const getEntry=date=>data[keyFor(date)]||{};
+const todayIndex=dayIndex(today);
+const targetEl=document.getElementById('target'), input=document.getElementById('targetInput');
+function targetFor(date){const e=getEntry(date);return Number.isInteger(e.target)?e.target:Math.max(1,dayIndex(date))}
+function setStatus(status){const k=iso(today);data[k]={...getEntry(today),status,target:Number(input.value)||0};save();render()}
+document.getElementById('doneBtn').onclick=()=>setStatus('done');
+document.getElementById('restBtn').onclick=()=>setStatus('rest');
+document.getElementById('undoBtn').onclick=()=>{const k=iso(today);if(data[k]){delete data[k].status;save();render()}};
+document.getElementById('saveTarget').onclick=()=>{const n=Math.max(0,Math.min(500,Math.floor(Number(input.value)||0)));data[iso(today)]={...getEntry(today),target:n};save();render()};
+document.getElementById('nextTarget').onclick=()=>{const tomorrow=new Date(today);tomorrow.setDate(tomorrow.getDate()+1);const n=Math.min(500,targetFor(today)+1);data[iso(tomorrow)]={...getEntry(tomorrow),target:n};save();document.getElementById('statusMessage').textContent='Obiettivo proposto per domani: '+n+'. Puoi modificarlo quando vuoi.'};
+document.getElementById('prevMonth').onclick=()=>{view.setMonth(view.getMonth()-1);renderCalendar()};
+document.getElementById('nextMonth').onclick=()=>{view.setMonth(view.getMonth()+1);renderCalendar()};
+function renderCalendar(){
+ const names=['Lun','Mar','Mer','Gio','Ven','Sab','Dom'];const cal=document.getElementById('calendar');cal.innerHTML='';
+ names.forEach(n=>{const el=document.createElement('div');el.className='day muted';el.textContent=n;cal.append(el)});
+ document.getElementById('monthTitle').textContent=view.toLocaleDateString('it-IT',{month:'long',year:'numeric'});
+ const first=new Date(view.getFullYear(),view.getMonth(),1), offset=(first.getDay()+6)%7, days=new Date(view.getFullYear(),view.getMonth()+1,0).getDate();
+ for(let i=0;i<offset;i++){const blank=document.createElement('div');cal.append(blank)}
+ for(let d=1;d<=days;d++){const date=new Date(view.getFullYear(),view.getMonth(),d),entry=getEntry(date),el=document.createElement('button');el.className='day';el.textContent=d;
+ if(entry.status==='done')el.classList.add('done');if(entry.status==='rest')el.classList.add('rest');if(iso(date)===iso(today))el.classList.add('today');
+ el.title=entry.status==='done'?'Completato':entry.status==='rest'?'Riposo':'Non segnato';
+ el.onclick=()=>{const s=entry.status==='done'?'Completato':entry.status==='rest'?'Riposo':'Non segnato';document.getElementById('statusMessage').textContent=date.toLocaleDateString('it-IT')+': '+s+(entry.target!==undefined?' · obiettivo '+entry.target:'')};cal.append(el)}
+}
+function render(){
+ const idx=Math.max(1,Math.min(365,todayIndex)),entry=getEntry(today),target=targetFor(today),notStarted=todayIndex<1,finished=todayIndex>365;
+ document.getElementById('todayLabel').textContent=today.toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long'});
+ document.getElementById('dayNumber').textContent=(notStarted?'Inizia il 1 gennaio 2027':finished?'Percorso completato':idx+' / 365');targetEl.textContent=target;input.value=entry.target!==undefined?entry.target:target;
+ const completed=Object.values(data).filter(x=>x.status==='done').length,rests=Object.values(data).filter(x=>x.status==='rest').length,percent=Math.round(completed/365*100);
+ document.getElementById('bar').style.width=percent+'%';document.getElementById('progressText').textContent=completed+' giorni completati su 365';document.getElementById('percent').textContent=percent+'%';
+ document.getElementById('completedCount').textContent=completed;document.getElementById('restCount').textContent=rests;
+ let streak=0;for(let d=new Date(today);;d.setDate(d.getDate()-1)){if(getEntry(d).status==='done')streak++;else if(iso(d)===iso(today)&&!getEntry(d).status)continue;else break}
+ document.getElementById('streakCount').textContent=streak;
+ document.getElementById('doneBtn').textContent=entry.status==='done'?'✓ Completato':'Segna completato';document.getElementById('restBtn').textContent=entry.status==='rest'?'✓ Riposo segnato':'Segna riposo';document.getElementById('doneBtn').disabled=notStarted||finished;document.getElementById('restBtn').disabled=notStarted||finished;document.getElementById('undoBtn').disabled=notStarted||finished;
+ if(notStarted)document.getElementById('statusMessage').textContent='La challenge comincia il 1 gennaio 2027';else if(finished)document.getElementById('statusMessage').textContent='Hai raggiunto la fine dei 365 giorni!';else if(!document.getElementById('statusMessage').textContent)document.getElementById('statusMessage').textContent='Continua con calma e ascolta il tuo corpo';
+ renderCalendar();
+}
+render();
+</script>
+<script>
+if ('serviceWorker' in navigator) {
+ window.addEventListener('load', () => navigator.serviceWorker.register('./service-worker.js').catch(()=>{}));
+}
+</script>
+</body>
+</html>
