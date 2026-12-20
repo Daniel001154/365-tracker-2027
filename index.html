@@ -66,7 +66,7 @@ const KEY='tracker365_v1';
 const startKey='tracker365_start';
 const today=new Date(); today.setHours(0,0,0,0);
 const iso=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
-const start='2026-12-21';
+const start='2026-12-20';
 let data={};try{data=JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){data={}}
 let view=new Date(2027,0,1);
 const startDate=()=>{const [y,m,d]=start.split('-').map(Number);return new Date(y,m-1,d)};
